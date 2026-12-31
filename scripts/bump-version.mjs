@@ -51,7 +51,7 @@ for (const path of [manifestPath, packagePath]) {
 }
 
 if (process.env.GITHUB_OUTPUT) {
-  appendFileSync(process.env.GITHUB_OUTPUT, `version=${next}\nchanged=${next === current}\n`);
+  appendFileSync(process.env.GITHUB_OUTPUT, `version=${next}\nchanged=${next !== current}\n`);
 }
 console.log(
   next === current
