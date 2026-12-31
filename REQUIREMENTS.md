@@ -24,7 +24,8 @@ Core principles:
 
 ### Course
 
-- Name, teacher, location, weekday, start/end time.
+- Name, teacher, location, one or more weekdays, start/end time.
+- A course that meets on several weekdays in the same week is one record; its time, weeks, and pattern apply to every selected weekday.
 - Start/end week and every/odd/even/custom weeks.
 - Default project, task-title prefix, color, Obsidian URL, and optional tag IDs.
 - May link to one primary synced SP task and multiple related SP tasks.
@@ -38,6 +39,7 @@ Core principles:
 
 - Course ID and teaching week.
 - Cancelled flag or overridden weekday, time, location, and teacher.
+- Applies to the whole course in that teaching week: cancelling clears every weekday of the course, and a reschedule replaces them with the one overridden weekday and time.
 - Must affect timetable, current/next matching, plan, today, conflict detection, ICS, and statistics.
 
 ## 3. Workspace views
@@ -105,6 +107,7 @@ All sources convert to one Grid or structured-course representation, then reuse 
 ### Accepted weekday expressions
 
 - `周一`, `星期一`, `Monday`, `Mon`, `月曜日`, numeric weekday labels, and equivalent supported days.
+- A list in one weekday cell or column selects several weekdays for one course, separated by `,`, `，`, `、`, `;`, or `/`; for example `周一,周三`, `Mon;Wed`, or `1,3`.
 
 ## 6. Conflict detection
 
@@ -184,9 +187,10 @@ Parser fixtures must cover:
 - Structured CSV, weekly CSV/TSV, HTML, XLSX, DOCX.
 - `rowspan`/`colspan` and spreadsheet merged cells.
 - Chinese, English, Japanese, and numeric weekday labels.
+- Multi-weekday courses: one record resolving to one occurrence per selected weekday, a weekday list in one import cell, per-weekday conflict detection, and whole-course exceptions.
 - Odd/even weeks, `1~3,5~16周`, and one-week classes.
 - Broken-line times, duplicates, conflicts, cancellations, and rescheduling.
-- Legacy state migration and synced multi-semester round trips.
+- Legacy single-weekday state and synced multi-semester round trips.
 
 ## 13. Delivery and versioning
 
@@ -194,7 +198,8 @@ Parser fixtures must cover:
 - Update manifest and package versions together.
 - Run syntax, JSON, parser, state-migration, and focused UI smoke checks before each push.
 - Release ZIPs must contain the built `dist/index.html`, and CI must reject a packaged iframe file of 100,000 bytes or more.
-- For same-name course occurrences that overlap in one teaching week, show the longer occurrence and exclude the shorter one from conflict counts, live status, statistics and ICS without deleting stored course records.
+- For same-name course occurrences that overlap in one teaching week, show the longer occurrence and exclude the shorter one from conflict counts, live status, statistics and ICS without deleting stored course records. The comparison is per resolved weekday occurrence, so a multi-weekday course loses only the overlapping day.
+- A stored course keeps `weekday` as its first selected weekday, so data written by a newer build still renders on an older one.
 - Offer a per-statistic visibility setting for all seven course statistics; persist it through synced UI settings.
 - Push normal fast-forward commits to `main`; never overwrite remote history with force push.
 
@@ -204,22 +209,26 @@ Planned release groups:
 2. `2.2.x`: self-contained XLSX/DOCX import and import-source selection.
 3. `2.3.x`: complete help center, mobile fallbacks, and responsive/mobile navigation.
 4. `2.4.x`: templates, statistics, Obsidian refinements, fixtures, and maintenance cleanup.
+5. `2.7.x`: multi-weekday courses, import weekday lists, and per-weekday occurrence handling.
 
-## 14. Mobile compatibility audit (2026-09-13)
+## 14. Mobile compatibility audit
 
-This matrix separates the documented SP interface from actual Android verification. A narrow-screen desktop WebView test is useful evidence for layout, not proof of Android installation or Capacitor file handling.
+Updated 2026-09-19 after the author installed the 2.6.2 ZIP on physical Android and iOS devices. "Author device test" means the author installed the released ZIP on a real phone and exercised that flow; it is not a platform-wide guarantee. Rows without it still rest on the documented SP interface and on headless-Edge WebView checks run at 390x844.
 
 | Capability | Current implementation / fallback | Verification |
 | --- | --- | --- |
-| Plugin install and iframe | Official docs describe ZIP upload and `srcdoc` iframe; no auto-install-by-sync contract was found. Install the ZIP on each device. | Official documentation only; Android installation and iframe loading need device test. |
-| Synced user data | `loadSyncedData` / `persistDataSynced` store semesters, courses, events, exceptions and UI settings. | Local round-trip smoke passes; cross-device delivery needs device test. |
-| File chooser | HTML file input supports CSV/HTML/XLSX/DOCX; web paste remains available. | Browser path tested; Android picker needs device test. |
-| XLSX / DOCX | Inline ZIP/XML parser; no CDN, Electron, or Node.js runtime dependency. If `DecompressionStream` is unavailable, offer CSV/HTML/paste. | Headless Edge archive tests pass; Android WebView needs device test. |
-| Clipboard | Paste event reads HTML first, plain text second; textarea is always visible. | Browser logic inspected; Android clipboard HTML needs device test. |
-| ICS / CSV / JSON export | `downloadFile` if injected, otherwise Blob download; mobile also shows copyable contents when using fallback. | Browser path inspected; Android download handoff needs device test. |
-| Obsidian URL | Open through a user-tapped `obsidian://` link, with a copyable-link dialog. Rejects other schemes at click time. | External-app dispatch needs device test. |
-| SP task/project API | Feature-detect `getTasks`, `getAllProjects`, `addTask`, `updateTask`; manifest requests permissions. | API documented and local mocks pass; Android host behavior needs device test. |
-| Dialogs and hooks | HTML dialogs become full-screen on narrow screens; hook registration is optional. | Narrow-screen Edge test passes; Android WebView needs device test. |
-| Official discoverability | Upstream suggests a PR to `community-plugins.json`; this is not a secure automatic code-sync mechanism. | Documented upstream; no marketplace submission was made. |
+| Plugin install and iframe | Official docs describe ZIP upload and `srcdoc` iframe; no auto-install-by-sync contract was found. Install the ZIP on each device. | Author device test on Android and iOS: install and iframe loading work. |
+| Synced user data | `loadSyncedData` / `persistDataSynced` store semesters, courses, events, exceptions and UI settings. | Local round-trip smoke passes and the author device test confirms saved data survives normal use; cross-device delivery still depends on the user's SP sync setup. |
+| File chooser | HTML file input supports CSV/HTML/XLSX/DOCX; web paste remains available. | Author device test on Android and iOS: the picker opens and returns a file. |
+| XLSX / DOCX | Inline ZIP/XML parser; no CDN, Electron, or Node.js runtime dependency. If `DecompressionStream` is unavailable, offer CSV/HTML/paste. | Headless Edge archive tests pass; the author device test confirms import on Android and iOS. |
+| Clipboard | Paste event reads HTML first, plain text second; textarea is always visible. | Author device test on Android and iOS; the visible textarea stays as the fallback. |
+| ICS / CSV / JSON export | `downloadFile` if injected, otherwise Blob download; mobile also shows copyable contents when using fallback. | Author device test on Android and iOS: export reaches the share or save flow. |
+| Save location | Export data is passed from the iframe to bundled host-side `plugin.js`, then saved through `PluginAPI.downloadFile`. The official API does not accept a target directory. | CSV/JSON content and iframe-to-host payload round trips are covered by smoke tests; export verified on device. |
+| Obsidian URL | Open through a user-tapped `obsidian://` link, with a copyable-link dialog. Rejects other schemes at click time. | Not covered by the device run; external-app dispatch depends on the Obsidian app installed on the device. |
+| SP task/project API | Feature-detect `getTasks`, `getAllProjects`, `addTask`, `updateTask`; manifest requests permissions. | Local mocks pass; the author device test confirms course task creation and updates. |
+| Host dark theme | Panels, dialogs, inputs and menu surfaces read the injected host variables (`--card-bg`, `--text-color`, `--divider-color`, `--color-warning`, `--color-danger`) with light fallbacks, and `applySettings` maps `--is-dark-theme` onto `color-scheme` so native controls match. | Headless Edge dark-theme check passes on the source and packaged builds; author device test on Android. |
+| Mobile timetable | Phone layout stacks day sections. Since 2.6.3 it lists every weekday that has a class in the selected week, marks today, and shows the empty state when the week is clear, instead of rendering only the current weekday. | Headless Edge 390x844 check seeds a Monday and a Wednesday class and requires both day sections; author device test on Android and iOS. |
+| Dialogs and hooks | HTML dialogs become full-screen on narrow screens; hook registration is optional. | Narrow-screen Edge test passes; author device test on Android and iOS. |
+| Official discoverability | Upstream suggests a PR to `community-plugins.json`; this is not a secure automatic code-sync mechanism. | PR [super-productivity#10106](https://github.com/super-productivity/super-productivity/pull/10106) is open and not merged. |
 
 Official sources: [plugin guide](https://github.com/super-productivity/super-productivity/blob/master/docs/plugin-development.md), [Plugin API](https://github.com/super-productivity/super-productivity/blob/master/packages/plugin-api/README.md), [plugin management](https://github.com/super-productivity/super-productivity/blob/master/docs/wiki/2.21-Manage-Plugins.md), [platform differences](https://github.com/super-productivity/super-productivity/blob/master/docs/wiki/3.05-Web-App-vs-Desktop.md).

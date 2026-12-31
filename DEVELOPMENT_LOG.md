@@ -131,3 +131,55 @@
 - Use the selected or SP-following language for dynamically rendered event badges and import preview, including the language-change hook.
 - Strip redundant fallback text only from built HTML elements with `data-i18n`; readable source text remains. Packaged iframe still stays below 100,000 bytes.
 - Added Chinese, English, and automatic-language regression checks.
+
+### v2.6.0 export save-location picker
+
+- Verified the current upstream Plugin API: `downloadFile(filename, data)` has no directory or save-dialog option. On Android, the host writes to cache and opens the system share sheet; its fallback writes to Documents. Desktop/web uses a normal browser download, except the Snap host which owns its native save dialog.
+- Export now tries the browser File System Access save picker on non-mobile platforms when `showSaveFilePicker` is available, allowing the user to choose a filename and folder.
+- If the picker API is unavailable or rejected by the runtime/iframe, export falls back to `PluginAPI.downloadFile`, then the existing Blob or copy flow. Canceling the picker does not start an unwanted fallback download.
+- Added a save-picker smoke check. The built iframe remains below the 100,000-byte plugin limit.
+
+### v2.6.1 dialog and empty-export repair
+
+- Give every plugin dialog an explicit white background, dark text, light border, and dimmed backdrop instead of relying on a possibly missing host background variable.
+- Write save-picker exports as a Blob, close the stream, then verify the selected file has non-zero size. A zero-byte or failed write falls back to the official SP download path; explicit user cancellation remains cancellation.
+- Added tests for successful content writes, zero-byte fallback, and the packaged dialog background.
+- Condensed repetitive mobile/FAQ help prose without removing any core feature. The packaged iframe is 98,618 bytes, leaving more headroom below the 100,000-byte limit.
+
+### v2.6.2 host-bridge export repair
+
+- Confirmed the actual cause of zero-byte exports in upstream SP: `downloadFile` is a host-side API and is not included in the iframe API allow-list, while the iframe sandbox does not grant browser downloads.
+- Removed the incompatible save picker. When the iframe cannot call `downloadFile` directly, it now sends the complete generated payload to the bundled host-side `plugin.js`, which validates it and calls the official download API.
+- Keep ordinary Blob download only for standalone, non-iframe use. Added checks for CSV headers and rows, JSON structure, iframe message contents, and the host bridge receiving identical non-empty data.
+- The packaged iframe is 98,360 bytes, below the 100,000-byte limit.
+
+## 2026-09-19
+
+### v2.6.3 attribute-safe escaping and packaging environment
+
+- Review of the Super Productivity community-plugin PR found that `esc()` serialized through a text node, which escapes `&`, `<`, `>` and U+00A0 but leaves `"` and `'` intact; four interpolations used it inside quoted attributes. `esc()` now also writes `&quot;` and `&#39;`, closing the `href`, `data-course-group`, `data-group`, and `data-course-id` sinks for imported `obsidianLink` values and course names.
+- `safeObsidianUrl()` is applied while rendering the Today and course-list note links, so an unvalidated scheme cannot reach an `href`. The delegated click handler remains a second gate.
+- `plugin.js` compares `event.source` against this plugin's own iframe `contentWindow` values (`iframe[data-plugin-id="study-courses"]`) before downloading. The origin is not used: packaged builds run from `file:`, where the origin a frame reports is browser-dependent and therefore not a reliable identity check.
+- Added `package.cmd` for local packaging and `.github/workflows/package.yml` for remote packaging. Both build `dist/`, run the smoke tests, and write `sp-study-courses.zip` with `manifest.json` at its root. The dependency-free ZIP writer uses a fixed timestamp, so identical sources produce identical bytes. Tag pushes additionally check the tag against the `manifest.json` version and publish the release.
+- Added `.github/workflows/release.yml`, run by hand from the Actions tab, which writes the next `current`/`patch`/`minor`/`major` version into `manifest.json` and `package.json`, commits it, tags it and publishes the release. It builds and attaches the ZIP itself because a push made with the workflow token does not start another workflow, so the tag cannot hand off to `package.yml`; that workflow still publishes tags a person pushes by hand. Re-running with `current` republishes the same tag, and a tag pointing at a different commit is refused. The job refuses to run outside `main`. Passing a `tag` input instead rebuilds and publishes that existing tag, which retries a release whose publish step failed without moving the tag.
+- Added smoke checks for attribute escaping, `safeObsidianUrl()`, and rejection of download messages from a foreign window.
+- Dark theme: dialogs and inputs now read the host theme variables SP injects (`--card-bg`, `--text-color`, `--divider-color`, `--color-warning`, `--color-danger`) instead of the hardcoded white palette, keeping the earlier light values as fallbacks. `applySettings` maps `--is-dark-theme` onto `color-scheme`, so native `<select>` popups and scrollbars follow the host theme as well.
+- Mobile timetable: the phone layout rendered only the current weekday, which left the Timetable view empty on every day without a class. It now lists each weekday that has a class in the selected week, marks today, and falls back to the empty state when the whole week is clear.
+- Updated `REQUIREMENTS.md` section 14 and both README languages to record the author's physical-device verification on Android and iOS. The Obsidian external-app handoff is the remaining row without a device test.
+- Took one fix from PR #2 (`codex/fix-language-switch`): opening a course card's More menu now closes the others, which is the overlapping-popup behaviour that PR was opened for. The rest of it is superseded — its `Canvas` dialog and menu backgrounds predate the v2.6.1 explicit dialog background and the v2.6.3 host theme variables, `package.bat` duplicates `package.cmd` and `scripts/package.mjs` without running the tests or verifying the archive, and its `build.mjs` flags were measured at 333 bytes (`removeOptionalTags` also deletes the `</body>` the browser smoke harness injects into) or 37 bytes without that flag.
+- Fixed issue #4, "Settings page is unreadable": v2.6.1 gave every dialog a hardcoded `#fff`, and Super Productivity's dark-base `--text-color-muted` is `rgba(224, 224, 224, 0.54)`, which composites to a near-white label on that white panel. The dialog now takes `var(--card-bg, #fff)` and `var(--text-color, #222)`, which is 4.79:1 against SP's `#141414` dark card instead of roughly 1.1:1. The dark-theme browser check computes the ratio and requires 4.5.
+- Repaired the browser smoke harness, whose assertions matched the literal `PASS ...` text inside the injected `<script>` source and therefore passed even when the exercise threw; they now strip script bodies and read the rendered marker. That exposed three defects it had been hiding: the XLSX/DOCX/HTML exercise was missing the `)()` invoking its async function and had never run at all; the course-list check expected the old id-based group keys (`b,a`) rather than the lower-cased course names (`beta,alpha`); and the jump check queried `data-course-group="a"` for a group keyed `alpha`. The dark-theme exercise also called the plugin's `$` helper, which is mangled in the packaged build, so it now uses `document.getElementById`.
+
+## 2026-09-20
+
+### v2.7.0 multi-weekday courses
+
+- Fixed issue #5, "Assign class to multiple weekdays". A course now stores a `weekdays` array selected in the course dialog, and resolves to one occurrence per selected weekday in exactly the places that already resolved one occurrence per course: timetable, plan, today, current/next class, statistics, conflict detection, same-name overlap handling, task due dates, and ICS export.
+- `courseForWeek()` became `courseSessions()`, returning the resolved occurrences of one course in one teaching week. `resolvedCoursesForWeek()` flattens those sessions and now returns the retained sessions themselves; its previous final filter rebuilt the result from course ids, which would have restored a dropped occurrence of a course whose other weekday was still shown.
+- `weekday` is still written as the first selected weekday, so a course saved by this build still renders on an older plugin build, and a course saved before this build keeps working without a migration pass.
+- The stored weekday list stays in the record while `weekday` remains the readable single value. A CSV or HTML weekday cell accepts a separated list (`周一,周三`, `Mon;Wed`, `1,3`), the import preview shows every day, and the JSON/CSV/ICS exports carry the full list.
+- A class exception still covers the whole course in its teaching week: cancelling clears every weekday, and rescheduling replaces them with the overridden weekday and time. Per-day exceptions are out of scope; splitting a course into same-name sections already gives per-day records and per-day reschedule actions.
+- ICS identity is preserved for single-weekday courses, so a calendar that already imported an earlier export updates instead of gaining a duplicate event. Multi-weekday courses add the resolved weekday to the UID because one course-week now produces several events.
+- The course and import-edit weekday fields became `<select multiple>` controls built from the existing weekday option list, so no new dialog, translation-table entry, or stylesheet rule was needed. The course dialog relies on the native `required` constraint instead of a new validation message.
+- The packaged iframe stayed below the 100,000-byte limit. Removing four translation keys that no code or markup referenced (`ACTIONS`, `EXPORT_ICS`, `IMPORT_CONFIRM`, `NEW_SEMESTER_NAME`; the dynamic `EVERY`, `ODD`, `EVEN` and `CUSTOM` lookups were checked and kept) and dropping an unreferenced `gridToCourses` alias paid for most of the new feature code.
+- Added smoke checks for multi-weekday parsing, per-day conflicts, per-day statistics, ICS occurrences and UIDs, whole-course exceptions, same-name overlap retention, CSV round trip, and dialog round trip. Added a headless Edge check that selects two weekdays in the real dialog and requires both day sections and both day names in the course list.
